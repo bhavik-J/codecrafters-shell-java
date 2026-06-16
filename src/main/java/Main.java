@@ -9,6 +9,9 @@ public class Main {
                 break;
             }
             String input = scanner.nextLine();
+            if (input.equals("exit") || input.startsWith("exit ")) {
+                System.exit(0);
+            }
             System.out.println(input + ": command not found");
         }
     }
