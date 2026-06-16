@@ -11,7 +11,6 @@ import java.io.FileOutputStream;
 public class Main {
     private static final Set<String> BUILTINS = new HashSet<>(Arrays.asList("exit", "echo", "type", "pwd", "cd"));
     private static String currentDirectory = System.getProperty("user.dir");
-    private enum RedirectType { NONE, STDOUT, STDERR }
 
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
@@ -30,41 +29,58 @@ public class Main {
             List<String> commandArgs = list.subList(1, list.size());
             
             // Parse redirection
-            String redirectFile = null;
-            RedirectType redirectType = RedirectType.NONE;
-            List<String> actualArgs = new ArrayList<>(commandArgs);
-            int redirectIdx = -1;
+            String redirectStdoutFile = null;
+            String redirectStderrFile = null;
+            boolean appendStdout = false;
+            boolean appendStderr = false;
+            List<String> actualArgs = new ArrayList<>();
+            
             for (int i = 0; i < commandArgs.size(); i++) {
                 String arg = commandArgs.get(i);
                 if (arg.equals(">") || arg.equals("1>")) {
-                    redirectIdx = i;
-                    redirectType = RedirectType.STDOUT;
-                    break;
+                    if (i + 1 < commandArgs.size()) {
+                        redirectStdoutFile = commandArgs.get(i + 1);
+                        appendStdout = false;
+                        i++; // skip filename
+                    }
+                } else if (arg.equals(">>") || arg.equals("1>>")) {
+                    if (i + 1 < commandArgs.size()) {
+                        redirectStdoutFile = commandArgs.get(i + 1);
+                        appendStdout = true;
+                        i++; // skip filename
+                    }
                 } else if (arg.equals("2>")) {
-                    redirectIdx = i;
-                    redirectType = RedirectType.STDERR;
-                    break;
+                    if (i + 1 < commandArgs.size()) {
+                        redirectStderrFile = commandArgs.get(i + 1);
+                        appendStderr = false;
+                        i++; // skip filename
+                    }
+                } else if (arg.equals("2>>")) {
+                    if (i + 1 < commandArgs.size()) {
+                        redirectStderrFile = commandArgs.get(i + 1);
+                        appendStderr = true;
+                        i++; // skip filename
+                    }
+                } else {
+                    actualArgs.add(arg);
                 }
-            }
-            if (redirectIdx != -1 && redirectIdx + 1 < commandArgs.size()) {
-                redirectFile = commandArgs.get(redirectIdx + 1);
-                actualArgs = new ArrayList<>(commandArgs.subList(0, redirectIdx));
             }
             
             PrintStream out = System.out;
             PrintStream err = System.err;
             boolean isBuiltinCommand = BUILTINS.contains(command);
-            boolean isOutRedirected = (redirectFile != null && redirectType == RedirectType.STDOUT);
-            boolean isErrRedirected = (redirectFile != null && redirectType == RedirectType.STDERR);
-            if ((isOutRedirected || isErrRedirected) && isBuiltinCommand) {
-                File file = resolvePath(redirectFile);
+            boolean isOutRedirected = (redirectStdoutFile != null);
+            boolean isErrRedirected = (redirectStderrFile != null);
+            
+            if (isStdoutRedirected && isBuiltinCommand) {
+                File file = resolvePath(redirectStdoutFile);
                 ensureParentExists(file);
-                PrintStream redirectStream = new PrintStream(new FileOutputStream(file, false));
-                if (isOutRedirected) {
-                    out = redirectStream;
-                } else {
-                    err = redirectStream;
-                }
+                out = new PrintStream(new FileOutputStream(file, appendStdout));
+            }
+            if (isErrRedirected && isBuiltinCommand) {
+                File file = resolvePath(redirectStderrFile);
+                ensureParentExists(file);
+                err = new PrintStream(new FileOutputStream(file, appendStderr));
             }
             
             try {
@@ -124,19 +140,31 @@ public class Main {
                         cmd.addAll(actualArgs);
                         ProcessBuilder pb = new ProcessBuilder(cmd);
                         pb.directory(new File(currentDirectory));
-                        if (redirectType != RedirectType.NONE && redirectFile != null) {
-                            File file = resolvePath(redirectFile);
+                        
+                        if (isOutRedirected) {
+                            File file = resolvePath(redirectStdoutFile);
                             ensureParentExists(file);
-                            if (redirectType == RedirectType.STDOUT) {
-                                pb.redirectOutput(file);
-                                pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                            if (appendStdout) {
+                                pb.redirectOutput(ProcessBuilder.Redirect.appendTo(file));
                             } else {
-                                pb.redirectError(file);
-                                pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                                pb.redirectOutput(file);
                             }
                         } else {
-                            pb.inheritIO();
+                            pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
                         }
+                        
+                        if (isErrRedirected) {
+                            File file = resolvePath(redirectStderrFile);
+                            ensureParentExists(file);
+                            if (appendStderr) {
+                                pb.redirectError(ProcessBuilder.Redirect.appendTo(file));
+                            } else {
+                                pb.redirectError(file);
+                            }
+                        } else {
+                            pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                        }
+                        
                         Process process = pb.start();
                         process.waitFor();
                     } else {
