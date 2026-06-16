@@ -59,7 +59,7 @@ public class Main {
                 File exe = getExecutable(command);
                 if (exe != null) {
                     List<String> cmd = new ArrayList<>();
-                    cmd.add(exe.getAbsolutePath());
+                    cmd.add(command);
                     cmd.addAll(commandArgs);
                     Process process = new ProcessBuilder(cmd).inheritIO().start();
                     process.waitFor();
