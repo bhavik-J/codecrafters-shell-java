@@ -144,10 +144,10 @@ public class Main {
                     }
                 }
             } finally {
-                if (isOutRedirected && out != null) {
+                if (isOutRedirected && out != null && out != System.out) {
                     out.close();
                 }
-                if (isErrRedirected && err != null) {
+                if (isErrRedirected && err != null && err != System.err) {
                     err.close();
                 }
             }
