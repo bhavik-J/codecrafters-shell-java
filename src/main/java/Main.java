@@ -12,14 +12,89 @@ public class Main {
     private static final Set<String> BUILTINS = new HashSet<>(Arrays.asList("exit", "echo", "type", "pwd", "cd", "jobs"));
     private static String currentDirectory = System.getProperty("user.dir");
 
+    private static boolean isRawMode = false;
+
     public static void main(String[] args) throws Exception {
+        try {
+            ProcessBuilder pb = new ProcessBuilder("stty", "-icanon", "-echo");
+            pb.inheritIO();
+            Process p = pb.start();
+            int exitCode = p.waitFor();
+            isRawMode = (exitCode == 0);
+        } catch (Exception e) {
+            isRawMode = false;
+        }
+
+        if (isRawMode) {
+            Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+                restoreTerminal();
+            }));
+        }
+
         Scanner scanner = new Scanner(System.in);
+        int lastKey = -1;
         while (true) {
             System.out.print("$ ");
-            if (!scanner.hasNextLine()) {
+            System.out.flush();
+            String input;
+            if (isRawMode) {
+                StringBuilder buffer = new StringBuilder();
+                while (true) {
+                    int c = System.in.read();
+                    if (c == -1) {
+                        input = buffer.length() > 0 ? buffer.toString() : null;
+                        break;
+                    }
+                    if (c == 3) { // Ctrl+C
+                        System.out.print("^C\r\n$ ");
+                        System.out.flush();
+                        buffer.setLength(0);
+                        lastKey = c;
+                        continue;
+                    }
+                    if (c == 4) { // Ctrl+D
+                        if (buffer.length() == 0) {
+                            input = null;
+                            break;
+                        }
+                        lastKey = c;
+                        continue;
+                    }
+                    if (c == 10 || c == 13) { // Enter (\n or \r)
+                        System.out.print("\r\n");
+                        System.out.flush();
+                        input = buffer.toString();
+                        break;
+                    }
+                    if (c == 9) { // Tab
+                        handleAutocomplete(buffer, lastKey == 9);
+                        lastKey = c;
+                        continue;
+                    }
+                    if (c == 127 || c == 8) { // Backspace
+                        if (buffer.length() > 0) {
+                            buffer.deleteCharAt(buffer.length() - 1);
+                            System.out.print("\b \b");
+                            System.out.flush();
+                        }
+                        lastKey = c;
+                        continue;
+                    }
+                    buffer.append((char) c);
+                    System.out.print((char) c);
+                    System.out.flush();
+                    lastKey = c;
+                }
+            } else {
+                if (!scanner.hasNextLine()) {
+                    break;
+                }
+                input = scanner.nextLine();
+            }
+
+            if (input == null) {
                 break;
             }
-            String input = scanner.nextLine();
             List<String> list = parseCommandLine(input);
             if (list.isEmpty()) {
                 continue;
@@ -85,6 +160,7 @@ public class Main {
             
             try {
                 if (command.equals("exit")) {
+                    restoreTerminal();
                     System.exit(0);
                 } else if (command.equals("echo")) {
                     out.println(String.join(" ", actualArgs));
@@ -182,6 +258,7 @@ public class Main {
                 }
             }
         }
+        restoreTerminal();
     }
 
     private static List<String> parseCommandLine(String input) {
@@ -293,5 +370,90 @@ public class Main {
         if (parent != null && !parent.exists()) {
             parent.mkdirs();
         }
+    }
+
+    private static void restoreTerminal() {
+        try {
+            ProcessBuilder pb = new ProcessBuilder("stty", "icanon", "echo");
+            pb.inheritIO();
+            pb.start().waitFor();
+        } catch (Exception e) {}
+    }
+
+    private static void handleAutocomplete(StringBuilder buffer, boolean doubleTab) {
+        String input = buffer.toString();
+        if (input.contains(" ")) {
+            return;
+        }
+        List<String> candidates = getCommandCandidates(input);
+        if (candidates.isEmpty()) {
+            return;
+        }
+        if (candidates.size() == 1) {
+            String candidate = candidates.get(0);
+            String suffix = candidate.substring(input.length()) + " ";
+            buffer.append(suffix);
+            System.out.print(suffix);
+            System.out.flush();
+        } else {
+            String prefix = getLongestCommonPrefix(candidates);
+            if (prefix.length() > input.length()) {
+                String suffix = prefix.substring(input.length());
+                buffer.append(suffix);
+                System.out.print(suffix);
+                System.out.flush();
+            } else {
+                if (doubleTab) {
+                    System.out.print("\r\n");
+                    System.out.println(String.join("  ", candidates));
+                    System.out.print("$ " + buffer.toString());
+                    System.out.flush();
+                } else {
+                    System.out.print("\u0007");
+                    System.out.flush();
+                }
+            }
+        }
+    }
+
+    private static List<String> getCommandCandidates(String input) {
+        Set<String> uniqueCandidates = new HashSet<>();
+        for (String builtin : BUILTINS) {
+            if (builtin.startsWith(input)) {
+                uniqueCandidates.add(builtin);
+            }
+        }
+        String pathEnv = System.getenv("PATH");
+        if (pathEnv != null) {
+            String[] directories = pathEnv.split(File.pathSeparator);
+            for (String directory : directories) {
+                File dir = new File(directory);
+                if (dir.exists() && dir.isDirectory()) {
+                    File[] files = dir.listFiles();
+                    if (files != null) {
+                        for (File file : files) {
+                            if (file.isFile() && file.canExecute() && file.getName().startsWith(input)) {
+                                uniqueCandidates.add(file.getName());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        List<String> sorted = new ArrayList<>(uniqueCandidates);
+        java.util.Collections.sort(sorted);
+        return sorted;
+    }
+
+    private static String getLongestCommonPrefix(List<String> strs) {
+        if (strs == null || strs.isEmpty()) return "";
+        String prefix = strs.get(0);
+        for (int i = 1; i < strs.size(); i++) {
+            while (strs.get(i).indexOf(prefix) != 0) {
+                prefix = prefix.substring(0, prefix.length() - 1);
+                if (prefix.isEmpty()) return "";
+            }
+        }
+        return prefix;
     }
 }
