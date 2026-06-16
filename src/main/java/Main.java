@@ -9,7 +9,7 @@ import java.io.PrintStream;
 import java.io.FileOutputStream;
 
 public class Main {
-    private static final Set<String> BUILTINS = new HashSet<>(Arrays.asList("exit", "echo", "type", "pwd", "cd"));
+    private static final Set<String> BUILTINS = new HashSet<>(Arrays.asList("exit", "echo", "type", "pwd", "cd", "jobs"));
     private static String currentDirectory = System.getProperty("user.dir");
 
     public static void main(String[] args) throws Exception {
@@ -90,6 +90,8 @@ public class Main {
                     out.println(String.join(" ", actualArgs));
                 } else if (command.equals("pwd")) {
                     out.println(currentDirectory);
+                } else if (command.equals("jobs")) {
+                    // Empty implementation
                 } else if (command.equals("cd")) {
                     if (actualArgs.isEmpty()) {
                         continue;
