@@ -2,6 +2,7 @@ import java.util.Scanner;
 import java.util.Set;
 import java.util.HashSet;
 import java.util.Arrays;
+import java.io.File;
 
 public class Main {
     private static final Set<String> BUILTINS = new HashSet<>(Arrays.asList("exit", "echo", "type"));
@@ -31,11 +32,31 @@ public class Main {
                 if (BUILTINS.contains(arguments)) {
                     System.out.println(arguments + " is a shell builtin");
                 } else {
-                    System.out.println(arguments + ": not found");
+                    String path = getFromPath(arguments);
+                    if (path != null) {
+                        System.out.println(arguments + " is " + path);
+                    } else {
+                        System.out.println(arguments + ": not found");
+                    }
                 }
             } else {
                 System.out.println(command + ": command not found");
             }
         }
+    }
+
+    private static String getFromPath(String command) {
+        String pathEnv = System.getenv("PATH");
+        if (pathEnv == null) {
+            return null;
+        }
+        String[] directories = pathEnv.split(File.pathSeparator);
+        for (String directory : directories) {
+            File file = new File(directory, command);
+            if (file.exists() && file.isFile() && file.canExecute()) {
+                return file.getAbsolutePath();
+            }
+        }
+        return null;
     }
 }
