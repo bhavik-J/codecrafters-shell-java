@@ -11,6 +11,7 @@ import java.io.FileOutputStream;
 public class Main {
     private static final Set<String> BUILTINS = new HashSet<>(Arrays.asList("exit", "echo", "type", "pwd", "cd"));
     private static String currentDirectory = System.getProperty("user.dir");
+    private enum RedirectType { NONE, STDOUT, STDERR }
 
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
@@ -30,12 +31,18 @@ public class Main {
             
             // Parse redirection
             String redirectFile = null;
+            RedirectType redirectType = RedirectType.NONE;
             List<String> actualArgs = new ArrayList<>(commandArgs);
             int redirectIdx = -1;
             for (int i = 0; i < commandArgs.size(); i++) {
                 String arg = commandArgs.get(i);
                 if (arg.equals(">") || arg.equals("1>")) {
                     redirectIdx = i;
+                    redirectType = RedirectType.STDOUT;
+                    break;
+                } else if (arg.equals("2>")) {
+                    redirectIdx = i;
+                    redirectType = RedirectType.STDERR;
                     break;
                 }
             }
@@ -45,25 +52,19 @@ public class Main {
             }
             
             PrintStream out = System.out;
-            boolean isRedirected = (redirectFile != null);
-            if (isRedirected) {
-                File file;
-                if (redirectFile.startsWith("/")) {
-                    file = new File(redirectFile);
-                } else if (redirectFile.startsWith("~")) {
-                    String home = System.getenv("HOME");
-                    if (home == null) {
-                        home = System.getProperty("user.home");
-                    }
-                    file = new File(home + redirectFile.substring(1));
+            PrintStream err = System.err;
+            boolean isBuiltinCommand = BUILTINS.contains(command);
+            boolean isOutRedirected = (redirectFile != null && redirectType == RedirectType.STDOUT);
+            boolean isErrRedirected = (redirectFile != null && redirectType == RedirectType.STDERR);
+            if ((isOutRedirected || isErrRedirected) && isBuiltinCommand) {
+                File file = resolvePath(redirectFile);
+                ensureParentExists(file);
+                PrintStream redirectStream = new PrintStream(new FileOutputStream(file, false));
+                if (isOutRedirected) {
+                    out = redirectStream;
                 } else {
-                    file = new File(currentDirectory, redirectFile);
+                    err = redirectStream;
                 }
-                File parent = file.getParentFile();
-                if (parent != null && !parent.exists()) {
-                    parent.mkdirs();
-                }
-                out = new PrintStream(new FileOutputStream(file, false));
             }
             
             try {
@@ -98,7 +99,7 @@ public class Main {
                             currentDirectory = dir.getAbsolutePath();
                         }
                     } else {
-                        System.err.println("cd: " + target + ": No such file or directory");
+                        err.println("cd: " + target + ": No such file or directory");
                     }
                 } else if (command.equals("type")) {
                     if (actualArgs.isEmpty()) {
@@ -123,33 +124,31 @@ public class Main {
                         cmd.addAll(actualArgs);
                         ProcessBuilder pb = new ProcessBuilder(cmd);
                         pb.directory(new File(currentDirectory));
-                        if (isRedirected) {
-                            File file;
-                            if (redirectFile.startsWith("/")) {
-                                file = new File(redirectFile);
-                            } else if (redirectFile.startsWith("~")) {
-                                String home = System.getenv("HOME");
-                                if (home == null) {
-                                    home = System.getProperty("user.home");
-                                }
-                                file = new File(home + redirectFile.substring(1));
+                        if (redirectType != RedirectType.NONE && redirectFile != null) {
+                            File file = resolvePath(redirectFile);
+                            ensureParentExists(file);
+                            if (redirectType == RedirectType.STDOUT) {
+                                pb.redirectOutput(file);
+                                pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                             } else {
-                                file = new File(currentDirectory, redirectFile);
+                                pb.redirectError(file);
+                                pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
                             }
-                            pb.redirectOutput(file);
-                            pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                         } else {
                             pb.inheritIO();
                         }
                         Process process = pb.start();
                         process.waitFor();
                     } else {
-                        System.err.println(command + ": command not found");
+                        err.println(command + ": command not found");
                     }
                 }
             } finally {
-                if (isRedirected && out != null) {
+                if (isOutRedirected && out != null) {
                     out.close();
+                }
+                if (isErrRedirected && err != null) {
+                    err.close();
                 }
             }
         }
@@ -243,5 +242,26 @@ public class Main {
             }
         }
         return null;
+    }
+
+    private static File resolvePath(String path) {
+        if (path.startsWith("/")) {
+            return new File(path);
+        } else if (path.startsWith("~")) {
+            String home = System.getenv("HOME");
+            if (home == null) {
+                home = System.getProperty("user.home");
+            }
+            return new File(home + path.substring(1));
+        } else {
+            return new File(currentDirectory, path);
+        }
+    }
+
+    private static void ensureParentExists(File file) {
+        File parent = file.getParentFile();
+        if (parent != null && !parent.exists()) {
+            parent.mkdirs();
+        }
     }
 }
