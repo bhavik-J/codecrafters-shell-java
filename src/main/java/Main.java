@@ -20,12 +20,14 @@ public class Main {
         long pid;
         String command;
         String status;
+        Process process;
 
-        Job(int jobNum, long pid, String command, String status) {
+        Job(int jobNum, long pid, String command, String status, Process process) {
             this.jobNum = jobNum;
             this.pid = pid;
             this.command = command;
             this.status = status;
+            this.process = process;
         }
     }
     private static final List<Job> JOBS = new ArrayList<>();
@@ -192,6 +194,11 @@ public class Main {
                 } else if (command.equals("pwd")) {
                     out.println(currentDirectory);
                 } else if (command.equals("jobs")) {
+                    for (Job job : JOBS) {
+                        if (job.status.equals("Running") && job.process != null && !job.process.isAlive()) {
+                            job.status = "Done";
+                        }
+                    }
                     for (int i = 0; i < JOBS.size(); i++) {
                         Job job = JOBS.get(i);
                         char marker = ' ';
@@ -200,9 +207,17 @@ public class Main {
                         } else if (i == JOBS.size() - 2) {
                             marker = '-';
                         }
-                        out.printf("[%d]%c  %-24s%s\n", job.jobNum, marker, job.status, job.command);
+                        String cmd = job.command;
+                        if ("Done".equals(job.status)) {
+                            cmd = cmd.trim();
+                            if (cmd.endsWith("&")) {
+                                cmd = cmd.substring(0, cmd.length() - 1).trim();
+                            }
+                        }
+                        out.printf("[%d]%c  %-24s%s\n", job.jobNum, marker, job.status, cmd);
                     }
                     out.flush();
+                    JOBS.removeIf(job -> "Done".equals(job.status));
                 } else if (command.equals("cd")) {
                     if (actualArgs.isEmpty()) {
                         continue;
@@ -284,7 +299,7 @@ public class Main {
                             long pid = process.pid();
                             System.out.println("[" + jobNum + "] " + pid);
                             System.out.flush();
-                            JOBS.add(new Job(jobNum, pid, input, "Running"));
+                            JOBS.add(new Job(jobNum, pid, input, "Running", process));
                         } else {
                             process.waitFor();
                         }
