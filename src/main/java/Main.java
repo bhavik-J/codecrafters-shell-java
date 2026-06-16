@@ -17,19 +17,8 @@ public class Main {
             if (!scanner.hasNextLine()) {
                 break;
             }
-            String input = scanner.nextLine().trim();
-            if (input.isEmpty()) {
-                continue;
-            }
-            
-            // Parse command and arguments
-            String[] parts = input.split(" ");
-            List<String> list = new ArrayList<>();
-            for (String part : parts) {
-                if (!part.isEmpty()) {
-                    list.add(part);
-                }
-            }
+            String input = scanner.nextLine();
+            List<String> list = parseCommandLine(input);
             if (list.isEmpty()) {
                 continue;
             }
@@ -100,6 +89,42 @@ public class Main {
                 }
             }
         }
+    }
+
+    private static List<String> parseCommandLine(String input) {
+        List<String> args = new ArrayList<>();
+        StringBuilder current = new StringBuilder();
+        boolean insideSingleQuotes = false;
+        boolean argActive = false;
+
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(i);
+            if (insideSingleQuotes) {
+                if (c == '\'') {
+                    insideSingleQuotes = false;
+                } else {
+                    current.append(c);
+                }
+            } else {
+                if (c == '\'') {
+                    insideSingleQuotes = true;
+                    argActive = true;
+                } else if (Character.isWhitespace(c)) {
+                    if (argActive) {
+                        args.add(current.toString());
+                        current.setLength(0);
+                        argActive = false;
+                    }
+                } else {
+                    current.append(c);
+                    argActive = true;
+                }
+            }
+        }
+        if (argActive) {
+            args.add(current.toString());
+        }
+        return args;
     }
 
     private static File getExecutable(String command) {
