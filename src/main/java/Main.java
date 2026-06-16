@@ -13,6 +13,7 @@ public class Main {
     private static String currentDirectory = System.getProperty("user.dir");
 
     private static boolean isRawMode = false;
+    private static int nextJobNumber = 1;
 
     public static void main(String[] args) throws Exception {
         try {
@@ -96,6 +97,15 @@ public class Main {
                 break;
             }
             List<String> list = parseCommandLine(input);
+            if (list.isEmpty()) {
+                continue;
+            }
+            
+            boolean isBackground = false;
+            if (list.get(list.size() - 1).equals("&")) {
+                isBackground = true;
+                list.remove(list.size() - 1);
+            }
             if (list.isEmpty()) {
                 continue;
             }
@@ -244,7 +254,14 @@ public class Main {
                         }
                         
                         Process process = pb.start();
-                        process.waitFor();
+                        if (isBackground) {
+                            int jobNum = nextJobNumber++;
+                            long pid = process.pid();
+                            System.out.println("[" + jobNum + "] " + pid);
+                            System.out.flush();
+                        } else {
+                            process.waitFor();
+                        }
                     } else {
                         err.println(command + ": command not found");
                     }
