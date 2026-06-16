@@ -15,6 +15,21 @@ public class Main {
     private static boolean isRawMode = false;
     private static int nextJobNumber = 1;
 
+    private static class Job {
+        int jobNum;
+        long pid;
+        String command;
+        String status;
+
+        Job(int jobNum, long pid, String command, String status) {
+            this.jobNum = jobNum;
+            this.pid = pid;
+            this.command = command;
+            this.status = status;
+        }
+    }
+    private static final List<Job> JOBS = new ArrayList<>();
+
     public static void main(String[] args) throws Exception {
         try {
             ProcessBuilder pb = new ProcessBuilder("stty", "-icanon", "-echo");
@@ -177,7 +192,17 @@ public class Main {
                 } else if (command.equals("pwd")) {
                     out.println(currentDirectory);
                 } else if (command.equals("jobs")) {
-                    // Empty implementation
+                    for (int i = 0; i < JOBS.size(); i++) {
+                        Job job = JOBS.get(i);
+                        char marker = ' ';
+                        if (i == JOBS.size() - 1) {
+                            marker = '+';
+                        } else if (i == JOBS.size() - 2) {
+                            marker = '-';
+                        }
+                        out.printf("[%d]%c  %-24s%s\n", job.jobNum, marker, job.status, job.command);
+                    }
+                    out.flush();
                 } else if (command.equals("cd")) {
                     if (actualArgs.isEmpty()) {
                         continue;
@@ -259,6 +284,7 @@ public class Main {
                             long pid = process.pid();
                             System.out.println("[" + jobNum + "] " + pid);
                             System.out.flush();
+                            JOBS.add(new Job(jobNum, pid, input, "Running"));
                         } else {
                             process.waitFor();
                         }
