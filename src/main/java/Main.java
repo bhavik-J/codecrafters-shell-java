@@ -7,7 +7,7 @@ import java.util.ArrayList;
 import java.io.File;
 
 public class Main {
-    private static final Set<String> BUILTINS = new HashSet<>(Arrays.asList("exit", "echo", "type", "pwd"));
+    private static final Set<String> BUILTINS = new HashSet<>(Arrays.asList("exit", "echo", "type", "pwd", "cd"));
     private static String currentDirectory = System.getProperty("user.dir");
 
     public static void main(String[] args) throws Exception {
@@ -43,6 +43,33 @@ public class Main {
                 System.out.println(String.join(" ", commandArgs));
             } else if (command.equals("pwd")) {
                 System.out.println(currentDirectory);
+            } else if (command.equals("cd")) {
+                if (commandArgs.isEmpty()) {
+                    continue;
+                }
+                String target = commandArgs.get(0);
+                File dir;
+                if (target.startsWith("/")) {
+                    dir = new File(target);
+                } else if (target.startsWith("~")) {
+                    String home = System.getenv("HOME");
+                    if (home == null) {
+                        home = System.getProperty("user.home");
+                    }
+                    dir = new File(home + target.substring(1));
+                } else {
+                    dir = new File(currentDirectory, target);
+                }
+                
+                if (dir.exists() && dir.isDirectory()) {
+                    try {
+                        currentDirectory = dir.getCanonicalPath();
+                    } catch (Exception e) {
+                        currentDirectory = dir.getAbsolutePath();
+                    }
+                } else {
+                    System.out.println("cd: " + target + ": No such file or directory");
+                }
             } else if (command.equals("type")) {
                 if (commandArgs.isEmpty()) {
                     continue;
