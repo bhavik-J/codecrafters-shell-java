@@ -109,6 +109,18 @@ public class Main {
             } else if (insideDoubleQuotes) {
                 if (c == '"') {
                     insideDoubleQuotes = false;
+                } else if (c == '\\') {
+                    if (i + 1 < input.length()) {
+                        char next = input.charAt(i + 1);
+                        if (next == '\\' || next == '"' || next == '$' || next == '`') {
+                            current.append(next);
+                            i++;
+                        } else {
+                            current.append(c);
+                        }
+                    } else {
+                        current.append(c);
+                    }
                 } else {
                     current.append(c);
                 }
