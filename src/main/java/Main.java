@@ -7,7 +7,8 @@ import java.util.ArrayList;
 import java.io.File;
 
 public class Main {
-    private static final Set<String> BUILTINS = new HashSet<>(Arrays.asList("exit", "echo", "type"));
+    private static final Set<String> BUILTINS = new HashSet<>(Arrays.asList("exit", "echo", "type", "pwd"));
+    private static String currentDirectory = System.getProperty("user.dir");
 
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
@@ -40,6 +41,8 @@ public class Main {
                 System.exit(0);
             } else if (command.equals("echo")) {
                 System.out.println(String.join(" ", commandArgs));
+            } else if (command.equals("pwd")) {
+                System.out.println(currentDirectory);
             } else if (command.equals("type")) {
                 if (commandArgs.isEmpty()) {
                     continue;
@@ -61,7 +64,9 @@ public class Main {
                     List<String> cmd = new ArrayList<>();
                     cmd.add(command);
                     cmd.addAll(commandArgs);
-                    Process process = new ProcessBuilder(cmd).inheritIO().start();
+                    ProcessBuilder pb = new ProcessBuilder(cmd);
+                    pb.directory(new File(currentDirectory));
+                    Process process = pb.inheritIO().start();
                     process.waitFor();
                 } else {
                     System.out.println(command + ": command not found");
