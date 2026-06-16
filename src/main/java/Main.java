@@ -127,6 +127,174 @@ public class Main {
                 continue;
             }
             
+            int pipeIndex = list.indexOf("|");
+            if (pipeIndex != -1) {
+                List<String> leftList = list.subList(0, pipeIndex);
+                List<String> rightList = list.subList(pipeIndex + 1, list.size());
+                
+                if (leftList.isEmpty() || rightList.isEmpty()) {
+                    System.err.println("syntax error near unexpected token `|'");
+                    continue;
+                }
+                
+                String leftCommand = leftList.get(0);
+                List<String> leftCommandArgs = leftList.subList(1, leftList.size());
+                String leftRedirectStdoutFile = null;
+                String leftRedirectStderrFile = null;
+                boolean leftAppendStdout = false;
+                boolean leftAppendStderr = false;
+                List<String> leftActualArgs = new ArrayList<>();
+                for (int i = 0; i < leftCommandArgs.size(); i++) {
+                    String arg = leftCommandArgs.get(i);
+                    if (arg.equals(">") || arg.equals("1>")) {
+                        if (i + 1 < leftCommandArgs.size()) {
+                            leftRedirectStdoutFile = leftCommandArgs.get(i + 1);
+                            leftAppendStdout = false;
+                            i++;
+                        }
+                    } else if (arg.equals(">>") || arg.equals("1>>")) {
+                        if (i + 1 < leftCommandArgs.size()) {
+                            leftRedirectStdoutFile = leftCommandArgs.get(i + 1);
+                            leftAppendStdout = true;
+                            i++;
+                        }
+                    } else if (arg.equals("2>")) {
+                        if (i + 1 < leftCommandArgs.size()) {
+                            leftRedirectStderrFile = leftCommandArgs.get(i + 1);
+                            leftAppendStderr = false;
+                            i++;
+                        }
+                    } else if (arg.equals("2>>")) {
+                        if (i + 1 < leftCommandArgs.size()) {
+                            leftRedirectStderrFile = leftCommandArgs.get(i + 1);
+                            leftAppendStderr = true;
+                            i++;
+                        }
+                    } else {
+                        leftActualArgs.add(arg);
+                    }
+                }
+                
+                String rightCommand = rightList.get(0);
+                List<String> rightCommandArgs = rightList.subList(1, rightList.size());
+                String rightRedirectStdoutFile = null;
+                String rightRedirectStderrFile = null;
+                boolean rightAppendStdout = false;
+                boolean rightAppendStderr = false;
+                List<String> rightActualArgs = new ArrayList<>();
+                for (int i = 0; i < rightCommandArgs.size(); i++) {
+                    String arg = rightCommandArgs.get(i);
+                    if (arg.equals(">") || arg.equals("1>")) {
+                        if (i + 1 < rightCommandArgs.size()) {
+                            rightRedirectStdoutFile = rightCommandArgs.get(i + 1);
+                            rightAppendStdout = false;
+                            i++;
+                        }
+                    } else if (arg.equals(">>") || arg.equals("1>>")) {
+                        if (i + 1 < rightCommandArgs.size()) {
+                            rightRedirectStdoutFile = rightCommandArgs.get(i + 1);
+                            rightAppendStdout = true;
+                            i++;
+                        }
+                    } else if (arg.equals("2>")) {
+                        if (i + 1 < rightCommandArgs.size()) {
+                            rightRedirectStderrFile = rightCommandArgs.get(i + 1);
+                            rightAppendStderr = false;
+                            i++;
+                        }
+                    } else if (arg.equals("2>>")) {
+                        if (i + 1 < rightCommandArgs.size()) {
+                            rightRedirectStderrFile = rightCommandArgs.get(i + 1);
+                            rightAppendStderr = true;
+                            i++;
+                        }
+                    } else {
+                        rightActualArgs.add(arg);
+                    }
+                }
+                
+                File leftExe = getExecutable(leftCommand);
+                File rightExe = getExecutable(rightCommand);
+                
+                if (leftExe == null) {
+                    System.err.println(leftCommand + ": command not found");
+                    continue;
+                }
+                if (rightExe == null) {
+                    System.err.println(rightCommand + ": command not found");
+                    continue;
+                }
+                
+                List<String> leftCmd = new ArrayList<>();
+                leftCmd.add(leftCommand);
+                leftCmd.addAll(leftActualArgs);
+                
+                List<String> rightCmd = new ArrayList<>();
+                rightCmd.add(rightCommand);
+                rightCmd.addAll(rightActualArgs);
+                
+                ProcessBuilder leftPb = new ProcessBuilder(leftCmd);
+                leftPb.directory(new File(currentDirectory));
+                
+                if (leftRedirectStderrFile != null) {
+                    File file = resolvePath(leftRedirectStderrFile);
+                    ensureParentExists(file);
+                    if (leftAppendStderr) {
+                        leftPb.redirectError(ProcessBuilder.Redirect.appendTo(file));
+                    } else {
+                        leftPb.redirectError(file);
+                    }
+                } else {
+                    leftPb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                }
+                
+                ProcessBuilder rightPb = new ProcessBuilder(rightCmd);
+                rightPb.directory(new File(currentDirectory));
+                
+                if (rightRedirectStdoutFile != null) {
+                    File file = resolvePath(rightRedirectStdoutFile);
+                    ensureParentExists(file);
+                    if (rightAppendStdout) {
+                        rightPb.redirectOutput(ProcessBuilder.Redirect.appendTo(file));
+                    } else {
+                        rightPb.redirectOutput(file);
+                    }
+                } else {
+                    rightPb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                }
+                
+                if (rightRedirectStderrFile != null) {
+                    File file = resolvePath(rightRedirectStderrFile);
+                    ensureParentExists(file);
+                    if (rightAppendStderr) {
+                        rightPb.redirectError(ProcessBuilder.Redirect.appendTo(file));
+                    } else {
+                        rightPb.redirectError(file);
+                    }
+                } else {
+                    rightPb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                }
+                
+                try {
+                    List<Process> processes = ProcessBuilder.startPipeline(Arrays.asList(leftPb, rightPb));
+                    if (isBackground) {
+                        int jobNum = nextJobNumber++;
+                        Process rightProcess = processes.get(1);
+                        long pid = rightProcess.pid();
+                        System.out.println("[" + jobNum + "] " + pid);
+                        System.out.flush();
+                        JOBS.add(new Job(jobNum, pid, input, "Running", rightProcess));
+                    } else {
+                        for (Process p : processes) {
+                            p.waitFor();
+                        }
+                    }
+                } catch (Exception e) {
+                    System.err.println("Error executing pipeline: " + e.getMessage());
+                }
+                continue;
+            }
+            
             String command = list.get(0);
             List<String> commandArgs = list.subList(1, list.size());
             
