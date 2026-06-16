@@ -119,6 +119,16 @@ public class Main {
                 } else if (c == '"') {
                     insideDoubleQuotes = true;
                     argActive = true;
+                } else if (c == '\\') {
+                    if (i + 1 < input.length()) {
+                        char next = input.charAt(i + 1);
+                        current.append(next);
+                        i++;
+                        argActive = true;
+                    } else {
+                        current.append(c);
+                        argActive = true;
+                    }
                 } else if (Character.isWhitespace(c)) {
                     if (argActive) {
                         args.add(current.toString());
