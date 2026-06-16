@@ -72,7 +72,7 @@ public class Main {
             boolean isOutRedirected = (redirectStdoutFile != null);
             boolean isErrRedirected = (redirectStderrFile != null);
             
-            if (isStdoutRedirected && isBuiltinCommand) {
+            if (isOutRedirected && isBuiltinCommand) {
                 File file = resolvePath(redirectStdoutFile);
                 ensureParentExists(file);
                 out = new PrintStream(new FileOutputStream(file, appendStdout));
