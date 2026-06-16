@@ -2,6 +2,8 @@ import java.util.Scanner;
 import java.util.Set;
 import java.util.HashSet;
 import java.util.Arrays;
+import java.util.List;
+import java.util.ArrayList;
 import java.io.File;
 
 public class Main {
@@ -20,32 +22,62 @@ public class Main {
             }
             
             // Parse command and arguments
-            int firstSpaceIdx = input.indexOf(' ');
-            String command = (firstSpaceIdx == -1) ? input : input.substring(0, firstSpaceIdx);
-            String arguments = (firstSpaceIdx == -1) ? "" : input.substring(firstSpaceIdx + 1).trim();
+            String[] parts = input.split(" ");
+            List<String> list = new ArrayList<>();
+            for (String part : parts) {
+                if (!part.isEmpty()) {
+                    list.add(part);
+                }
+            }
+            if (list.isEmpty()) {
+                continue;
+            }
+            
+            String command = list.get(0);
+            List<String> commandArgs = list.subList(1, list.size());
             
             if (command.equals("exit")) {
                 System.exit(0);
             } else if (command.equals("echo")) {
-                System.out.println(arguments);
+                System.out.println(String.join(" ", commandArgs));
             } else if (command.equals("type")) {
-                if (BUILTINS.contains(arguments)) {
-                    System.out.println(arguments + " is a shell builtin");
+                if (commandArgs.isEmpty()) {
+                    continue;
+                }
+                String target = commandArgs.get(0);
+                if (BUILTINS.contains(target)) {
+                    System.out.println(target + " is a shell builtin");
                 } else {
-                    String path = getFromPath(arguments);
-                    if (path != null) {
-                        System.out.println(arguments + " is " + path);
+                    File exe = getExecutable(target);
+                    if (exe != null) {
+                        System.out.println(target + " is " + exe.getAbsolutePath());
                     } else {
-                        System.out.println(arguments + ": not found");
+                        System.out.println(target + ": not found");
                     }
                 }
             } else {
-                System.out.println(command + ": command not found");
+                File exe = getExecutable(command);
+                if (exe != null) {
+                    List<String> cmd = new ArrayList<>();
+                    cmd.add(exe.getAbsolutePath());
+                    cmd.addAll(commandArgs);
+                    Process process = new ProcessBuilder(cmd).inheritIO().start();
+                    process.waitFor();
+                } else {
+                    System.out.println(command + ": command not found");
+                }
             }
         }
     }
 
-    private static String getFromPath(String command) {
+    private static File getExecutable(String command) {
+        if (command.contains("/") || command.contains(File.separator)) {
+            File file = new File(command);
+            if (file.exists() && file.isFile() && file.canExecute()) {
+                return file;
+            }
+            return null;
+        }
         String pathEnv = System.getenv("PATH");
         if (pathEnv == null) {
             return null;
@@ -54,7 +86,7 @@ public class Main {
         for (String directory : directories) {
             File file = new File(directory, command);
             if (file.exists() && file.isFile() && file.canExecute()) {
-                return file.getAbsolutePath();
+                return file;
             }
         }
         return null;
