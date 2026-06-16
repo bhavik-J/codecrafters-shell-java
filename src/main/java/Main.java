@@ -404,6 +404,8 @@ public class Main {
         }
         List<String> candidates = getCommandCandidates(input);
         if (candidates.isEmpty()) {
+            System.out.print("\u0007");
+            System.out.flush();
             return;
         }
         if (candidates.size() == 1) {
