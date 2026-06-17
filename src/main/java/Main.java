@@ -588,12 +588,13 @@ public class Main {
         } else if (command.equals("pwd")) {
             out.println(currentDirectory);
         } else if (command.equals("jobs")) {
-            reapAndDisplayDoneJobs(out);
+            checkJobCompletion();
             for (Job job : JOBS) {
                 char marker = getJobMarker(job.jobNum, JOBS);
                 out.printf("[%d]%c  %-24s%s\n", job.jobNum, marker, job.status, formatJobCommand(job));
             }
             out.flush();
+            JOBS.removeIf(job -> "Done".equals(job.status));
         } else if (command.equals("cd")) {
             if (actualArgs.isEmpty()) {
                 return;
