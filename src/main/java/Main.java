@@ -4,6 +4,7 @@ import java.util.HashSet;
 import java.util.Arrays;
 import java.util.List;
 import java.util.ArrayList;
+import java.util.concurrent.TimeUnit;
 import java.io.File;
 import java.io.PrintStream;
 import java.io.FileOutputStream;
@@ -509,6 +510,20 @@ public class Main {
         return prefix;
     }
 
+    private static void reapJobs() {
+        for (Job job : JOBS) {
+            if ("Running".equals(job.status) && job.process != null) {
+                try {
+                    if (job.process.waitFor(0, TimeUnit.MILLISECONDS)) {
+                        job.status = "Done";
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        }
+    }
+
     private static void executeBuiltin(String command, List<String> actualArgs, PrintStream out, PrintStream err) {
         if (command.equals("exit")) {
             restoreTerminal();
@@ -518,17 +533,22 @@ public class Main {
         } else if (command.equals("pwd")) {
             out.println(currentDirectory);
         } else if (command.equals("jobs")) {
+            reapJobs();
+            int maxJobNum = -1;
+            int secondMaxJobNum = -1;
             for (Job job : JOBS) {
-                if (job.status.equals("Running") && job.process != null && !job.process.isAlive()) {
-                    job.status = "Done";
+                if (job.jobNum > maxJobNum) {
+                    secondMaxJobNum = maxJobNum;
+                    maxJobNum = job.jobNum;
+                } else if (job.jobNum > secondMaxJobNum) {
+                    secondMaxJobNum = job.jobNum;
                 }
             }
-            for (int i = 0; i < JOBS.size(); i++) {
-                Job job = JOBS.get(i);
+            for (Job job : JOBS) {
                 char marker = ' ';
-                if (i == JOBS.size() - 1) {
+                if (job.jobNum == maxJobNum) {
                     marker = '+';
-                } else if (i == JOBS.size() - 2) {
+                } else if (job.jobNum == secondMaxJobNum) {
                     marker = '-';
                 }
                 String cmd = job.command;
