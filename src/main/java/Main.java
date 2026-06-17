@@ -14,7 +14,6 @@ public class Main {
     private static String currentDirectory = System.getProperty("user.dir");
 
     private static boolean isRawMode = false;
-    private static int nextJobNumber = 1;
 
     private static class Job {
         int jobNum;
@@ -175,7 +174,7 @@ public class Main {
                 try {
                     List<Process> processes = ProcessBuilder.startPipeline(builders);
                     if (isBackground) {
-                        int jobNum = nextJobNumber++;
+                        int jobNum = allocateJobNumber();
                         Process lastProcess = processes.get(processes.size() - 1);
                         long pid = lastProcess.pid();
                         System.out.println("[" + jobNum + "] " + pid);
@@ -288,7 +287,7 @@ public class Main {
                         
                         Process process = pb.start();
                         if (isBackground) {
-                            int jobNum = nextJobNumber++;
+                            int jobNum = allocateJobNumber();
                             long pid = process.pid();
                             System.out.println("[" + jobNum + "] " + pid);
                             System.out.flush();
@@ -508,6 +507,23 @@ public class Main {
             }
         }
         return prefix;
+    }
+
+    private static int allocateJobNumber() {
+        int num = 1;
+        while (true) {
+            boolean inUse = false;
+            for (Job job : JOBS) {
+                if (job.jobNum == num) {
+                    inUse = true;
+                    break;
+                }
+            }
+            if (!inUse) {
+                return num;
+            }
+            num++;
+        }
     }
 
     private static void printPrompt() {
