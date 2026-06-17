@@ -61,8 +61,7 @@ public class Main {
         Scanner scanner = new Scanner(System.in);
         int lastKey = -1;
         while (true) {
-            System.out.print("$ ");
-            System.out.flush();
+            printPrompt();
             String input;
             if (isRawMode) {
                 StringBuilder buffer = new StringBuilder();
@@ -73,8 +72,9 @@ public class Main {
                         break;
                     }
                     if (c == 3) { // Ctrl+C
-                        System.out.print("^C\r\n$ ");
+                        System.out.print("^C\r\n");
                         System.out.flush();
+                        printPrompt();
                         buffer.setLength(0);
                         lastKey = c;
                         continue;
@@ -510,7 +510,44 @@ public class Main {
         return prefix;
     }
 
-    private static void reapJobs() {
+    private static void printPrompt() {
+        reapAndDisplayDoneJobs(System.out);
+        System.out.print("$ ");
+        System.out.flush();
+    }
+
+    private static char getJobMarker(int jobNum, List<Job> jobs) {
+        int maxJobNum = -1;
+        int secondMaxJobNum = -1;
+        for (Job job : jobs) {
+            if (job.jobNum > maxJobNum) {
+                secondMaxJobNum = maxJobNum;
+                maxJobNum = job.jobNum;
+            } else if (job.jobNum > secondMaxJobNum) {
+                secondMaxJobNum = job.jobNum;
+            }
+        }
+        if (jobNum == maxJobNum) {
+            return '+';
+        }
+        if (jobNum == secondMaxJobNum) {
+            return '-';
+        }
+        return ' ';
+    }
+
+    private static String formatJobCommand(Job job) {
+        String cmd = job.command;
+        if ("Done".equals(job.status)) {
+            cmd = cmd.trim();
+            if (cmd.endsWith("&")) {
+                cmd = cmd.substring(0, cmd.length() - 1).trim();
+            }
+        }
+        return cmd;
+    }
+
+    private static void checkJobCompletion() {
         for (Job job : JOBS) {
             if ("Running".equals(job.status) && job.process != null) {
                 try {
@@ -524,6 +561,24 @@ public class Main {
         }
     }
 
+    private static void reapAndDisplayDoneJobs(PrintStream out) {
+        checkJobCompletion();
+        List<Job> doneJobs = new ArrayList<>();
+        for (Job job : JOBS) {
+            if ("Done".equals(job.status)) {
+                doneJobs.add(job);
+            }
+        }
+        for (Job job : doneJobs) {
+            char marker = getJobMarker(job.jobNum, JOBS);
+            out.printf("[%d]%c  %-24s%s\n", job.jobNum, marker, job.status, formatJobCommand(job));
+        }
+        if (!doneJobs.isEmpty()) {
+            out.flush();
+            JOBS.removeIf(job -> "Done".equals(job.status));
+        }
+    }
+
     private static void executeBuiltin(String command, List<String> actualArgs, PrintStream out, PrintStream err) {
         if (command.equals("exit")) {
             restoreTerminal();
@@ -533,35 +588,12 @@ public class Main {
         } else if (command.equals("pwd")) {
             out.println(currentDirectory);
         } else if (command.equals("jobs")) {
-            reapJobs();
-            int maxJobNum = -1;
-            int secondMaxJobNum = -1;
+            reapAndDisplayDoneJobs(out);
             for (Job job : JOBS) {
-                if (job.jobNum > maxJobNum) {
-                    secondMaxJobNum = maxJobNum;
-                    maxJobNum = job.jobNum;
-                } else if (job.jobNum > secondMaxJobNum) {
-                    secondMaxJobNum = job.jobNum;
-                }
-            }
-            for (Job job : JOBS) {
-                char marker = ' ';
-                if (job.jobNum == maxJobNum) {
-                    marker = '+';
-                } else if (job.jobNum == secondMaxJobNum) {
-                    marker = '-';
-                }
-                String cmd = job.command;
-                if ("Done".equals(job.status)) {
-                    cmd = cmd.trim();
-                    if (cmd.endsWith("&")) {
-                        cmd = cmd.substring(0, cmd.length() - 1).trim();
-                    }
-                }
-                out.printf("[%d]%c  %-24s%s\n", job.jobNum, marker, job.status, cmd);
+                char marker = getJobMarker(job.jobNum, JOBS);
+                out.printf("[%d]%c  %-24s%s\n", job.jobNum, marker, job.status, formatJobCommand(job));
             }
             out.flush();
-            JOBS.removeIf(job -> "Done".equals(job.status));
         } else if (command.equals("cd")) {
             if (actualArgs.isEmpty()) {
                 return;
